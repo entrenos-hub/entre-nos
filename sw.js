@@ -1,5 +1,5 @@
 // Guarda a casca do app para abrir rápido. Os dados vêm sempre do Supabase (nunca ficam em cache).
-const CACHE = 'entre-nos-v1';
+const CACHE = 'entre-nos-v2';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -193,11 +193,22 @@ main{max-width:1080px;margin:0 auto;padding:36px 20px 80px}
 <div class="gate" id="gate" hidden>
   <form id="loginForm">
     <div class="mark">Entre Nós</div>
-    <p class="lede">Entre com o e-mail e a senha que a Nicole criou para você.</p>
+    <p class="lede" id="lg-lede">Entre com o seu e-mail e a sua senha.</p>
+    <div id="lg-namebox" hidden><label for="lg-nome">Seu nome</label><input id="lg-nome" type="text" autocomplete="name"></div>
     <div><label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="username" required></div>
-    <div><label for="lg-pass">Senha</label><input id="lg-pass" type="password" autocomplete="current-password" required></div>
+    <div><label for="lg-pass" id="lg-passlbl">Senha</label><input id="lg-pass" type="password" minlength="8" autocomplete="current-password" required></div>
     <p class="err" id="lg-err" role="alert"></p>
-    <button class="btn" type="submit">Entrar</button>
+    <button class="btn" type="submit" id="lg-go">Entrar</button>
+    <button class="btn ghost" type="button" id="lg-toggle">Primeira vez? Criar conta</button>
+  </form>
+</div>
+<div class="gate" id="waitGate" hidden>
+  <form id="waitForm">
+    <div class="mark">Entre Nós</div>
+    <p class="lede">Conta criada. Falta uma editora liberar o seu acesso. Assim que ela liberar, é só tocar em &ldquo;Verificar de novo&rdquo;.</p>
+    <p class="err" id="wait-err" role="alert"></p>
+    <button class="btn" type="submit">Verificar de novo</button>
+    <button class="btn ghost" type="button" id="wait-out">Sair</button>
   </form>
 </div>
 <div class="gate" id="pwGate" hidden>
@@ -499,13 +510,42 @@ function viewCalendar(){
   return {root, refresh};
 }
 
+/* ---------- acessos (só editoras) ---------- */
+const PAPEIS = [['pendente','Aguardando liberação'],['leitora','Leitora (só vê)'],['colaboradora','Colaboradora (vê e edita)'],['editora','Editora (tudo, inclusive Marcas e Acessos)']];
+function viewAccess(){
+  const root = h('div');
+  const list = h('div', {class:'list'});
+  root.append(h('header', {class:'head'}, h('div', {}, h('p', {class:'kicker'}, 'Só para editoras'), h('h2', {}, 'Acessos'),
+    h('p', {class:'lede'}, 'Cada pessoa cria a própria conta e a própria senha. Aqui você libera quem entra e o que cada uma pode fazer.'))), list);
+  async function refresh(){
+    if (!SB){ list.replaceChildren(empty('Disponível quando o app estiver conectado ao banco.')); return; }
+    const {data, error} = await SB.from('profiles').select('id,nome,email,papel').order('papel').order('nome');
+    if (error){ list.replaceChildren(empty('Não foi possível carregar as pessoas.')); return; }
+    const me = (await SB.auth.getUser()).data.user;
+    const rank = p => PAPEIS.findIndex(x => x[0] === p);
+    const rows = (data || []).sort((a,b) => (a.papel === 'pendente' ? -1 : 0) - (b.papel === 'pendente' ? -1 : 0) || (a.nome || '').localeCompare(b.nome || ''));
+    list.replaceChildren(...rows.map(u => {
+      const sel = h('select', {'aria-label':'Acesso de ' + (u.nome || u.email), disabled:!!(me && me.id === u.id)});
+      PAPEIS.forEach(([v, l]) => sel.append(h('option', {value:v, selected:u.papel === v}, l)));
+      sel.addEventListener('change', async () => {
+        const {error:e} = await SB.from('profiles').update({papel:sel.value}).eq('id', u.id);
+        if (e){ toast('Não foi possível alterar o acesso.'); refresh(); } else toast('Acesso atualizado.');
+      });
+      return h('article', {class:'row'}, h('div', {class:'body'},
+        h('h4', {}, u.nome || u.email || 'Sem nome'), h('p', {class:'meta'}, (u.email || '') + (me && me.id === u.id ? ' · você' : '')),
+        h('div', {class:'foot'}, sel)));
+    }));
+  }
+  return {root, refresh};
+}
+
 /* ---------- navegação ---------- */
 const ROUTES = [
   ['inicio','Início',viewHome],['calendario','Calendário',viewCalendar],['encontros','Encontros',viewMeetings],['ideias','Ideias',viewIdeas],
-  ['equipe','Equipe',viewMembers],['marcas','Marcas',viewBrands]
+  ['equipe','Equipe',viewMembers],['marcas','Marcas',viewBrands],['acessos','Acessos',viewAccess]
 ];
 const built = {};
-function visibleRoutes(){ return ROUTES.filter(r => r[0] !== 'marcas' || CAN.editor); }
+function visibleRoutes(){ return ROUTES.filter(r => (r[0] !== 'marcas' && r[0] !== 'acessos') || CAN.editor); }
 function route(){
   const hash = location.hash.replace('#','');
   current = visibleRoutes().some(r => r[0] === hash) ? hash : 'inicio';
@@ -537,7 +577,9 @@ function showLogin(){ $('#gate').hidden = false; $('#pwbtn').hidden = true; $('#
 async function start(session){
   $('#gate').hidden = true;
   const {data:prof} = await SB.from('profiles').select('papel').eq('id', session.user.id).maybeSingle();
-  const papel = (prof && prof.papel) || 'leitora';
+  const papel = (prof && prof.papel) || 'pendente';
+  if (papel === 'pendente'){ $('#waitGate').hidden = false; $('#outbtn').hidden = true; $('#pwbtn').hidden = true; setSync('Aguardando liberação'); return; }
+  $('#waitGate').hidden = true;
   CAN.write = papel === 'editora' || papel === 'colaboradora';
   CAN.editor = papel === 'editora';
   $('#pwbtn').hidden = false; $('#outbtn').hidden = false;
@@ -546,17 +588,44 @@ async function start(session){
     live = SB.channel('entries-live').on('postgres_changes', {event:'*', schema:'public', table:'entries'}, () => { clearTimeout(reloadT); reloadT = setTimeout(load, 400); }).subscribe();
   }
 }
+let signupMode = false;
+function setMode(on){
+  signupMode = on;
+  $('#lg-namebox').hidden = !on;
+  $('#lg-lede').textContent = on ? 'Crie a sua conta. A senha é só sua, com no mínimo 8 caracteres.' : 'Entre com o seu e-mail e a sua senha.';
+  $('#lg-passlbl').textContent = on ? 'Crie uma senha' : 'Senha';
+  $('#lg-pass').autocomplete = on ? 'new-password' : 'current-password';
+  $('#lg-go').textContent = on ? 'Criar conta' : 'Entrar';
+  $('#lg-toggle').textContent = on ? 'Já tenho conta? Entrar' : 'Primeira vez? Criar conta';
+  $('#lg-err').textContent = '';
+}
+$('#lg-toggle').addEventListener('click', () => setMode(!signupMode));
 $('#loginForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   $('#lg-err').textContent = '';
-  const {data, error} = await SB.auth.signInWithPassword({email:$('#lg-email').value.trim(), password:$('#lg-pass').value});
+  const email = $('#lg-email').value.trim(), password = $('#lg-pass').value;
+  if (signupMode){
+    const {data, error} = await SB.auth.signUp({email, password, options:{data:{nome:$('#lg-nome').value.trim()}}});
+    if (error){ $('#lg-err').textContent = /registered|already/i.test(error.message) ? 'Esse e-mail já tem conta. Toque em Entrar.' : 'Não foi possível criar a conta. Use uma senha com 8 ou mais caracteres.'; return; }
+    if (!data.session){ $('#lg-err').textContent = 'Conta criada. Confirme pelo e-mail que enviamos e depois toque em Entrar.'; setMode(false); return; }
+    $('#lg-pass').value = ''; setMode(false);
+    await start(data.session); render(); return;
+  }
+  const {data, error} = await SB.auth.signInWithPassword({email, password});
   if (error || !data.session){ $('#lg-err').textContent = 'E-mail ou senha incorretos.'; return; }
   $('#lg-pass').value = '';
-  await start(data.session);
+  await start(data.session); render();
 });
+$('#waitForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const {data:{session}} = await SB.auth.getSession();
+  if (session) await start(session);
+  if (!$('#waitGate').hidden) $('#wait-err').textContent = 'Ainda aguardando liberação.'; else render();
+});
+$('#wait-out').addEventListener('click', async () => { await SB.auth.signOut(); $('#waitGate').hidden = true; showLogin(); });
 $('#outbtn').addEventListener('click', async () => {
   await SB.auth.signOut(); if (live){ SB.removeChannel(live); live = null; }
-  COLS.forEach(c => S[c] = []); CAN.write = true; CAN.editor = false; location.hash = ''; render(); showLogin();
+  COLS.forEach(c => S[c] = []); CAN.write = true; CAN.editor = false; location.hash = ''; for (const k in built) delete built[k]; render(); showLogin();
 });
 $('#pwbtn').addEventListener('click', () => { $('#pwGate').hidden = false; $('#pw-new').focus(); });
 $('#pw-cancel').addEventListener('click', () => { $('#pwGate').hidden = true; });

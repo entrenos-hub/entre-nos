@@ -5,7 +5,8 @@
 create table if not exists profiles (
   id uuid primary key references auth.users on delete cascade,
   nome text,
-  papel text not null default 'colaboradora' check (papel in ('editora','colaboradora','leitora'))
+  papel text not null default 'pendente' check (papel in ('pendente','editora','colaboradora','leitora')),
+  email text
 );
 alter table profiles enable row level security;
 
@@ -13,14 +14,16 @@ create or replace function meu_papel() returns text
 language sql security definer set search_path = public stable
 as $$ select papel from profiles where id = auth.uid() $$;
 
-create policy "ver perfis" on profiles for select to authenticated using (true);
+create policy "ver perfis" on profiles for select to authenticated
+  using (id = auth.uid() or meu_papel() in ('editora','colaboradora','leitora'));
 create policy "editoras gerenciam perfis" on profiles for all to authenticated
   using (meu_papel() = 'editora') with check (meu_papel() = 'editora');
 
 create or replace function novo_usuario() returns trigger
 language plpgsql security definer set search_path = public
 as $$ begin
-  insert into profiles (id, nome) values (new.id, split_part(new.email, '@', 1));
+  insert into profiles (id, nome, email)
+  values (new.id, coalesce(nullif(new.raw_user_meta_data->>'nome',''), split_part(new.email, '@', 1)), new.email);
   return new;
 end $$;
 drop trigger if exists ao_criar_usuario on auth.users;
@@ -39,7 +42,7 @@ alter table entries enable row level security;
 
 -- marcas só para editoras; o resto, todas leem; editoras e colaboradoras escrevem
 create policy "ler" on entries for select to authenticated
-  using (kind <> 'brand' or meu_papel() = 'editora');
+  using (meu_papel() in ('editora','colaboradora','leitora') and (kind <> 'brand' or meu_papel() = 'editora'));
 create policy "criar" on entries for insert to authenticated
   with check (meu_papel() in ('editora','colaboradora') and (kind <> 'brand' or meu_papel() = 'editora'));
 create policy "editar" on entries for update to authenticated
