@@ -127,6 +127,21 @@ main{max-width:1080px;margin:0 auto;padding:36px 20px 80px}
 .pillsel{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:5px 12px;font-size:.78rem;font-weight:600;cursor:pointer;min-height:30px}
 .pillsel.t1{color:var(--warn)}.pillsel.t2{color:var(--ok)}.pillsel.t3{color:var(--bad)}
 .pillsel:disabled{cursor:default;opacity:1}
+.form label.pchoice{display:inline-flex;align-items:center;gap:6px;margin:0;border:1px solid var(--line);border-radius:99px;padding:7px 13px;background:var(--bg);cursor:pointer;font-size:.88rem;font-weight:500;color:var(--ink);position:relative}
+.form label.pchoice input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none}
+.form label.pchoice:has(input:checked){background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.form label.pchoice:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.people{display:flex;flex-wrap:wrap;gap:8px}.people .hint{color:var(--muted);font-size:.86rem}
+.who{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.who .p{font-size:.78rem;font-weight:600;background:var(--soft);border-radius:99px;padding:3px 11px}.who .none{font-size:.78rem;color:var(--muted)}
+.board{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:14px;overflow-x:auto;padding-bottom:10px;align-items:start}
+.lane{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px}
+.lane h3{font-family:var(--display);font-size:1.35rem;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+.lane h3 small{font-family:var(--body);font-size:.8rem;color:var(--muted);font-weight:600}
+.kcard{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;margin-top:10px}
+.kcard h4{margin:0;font-family:var(--display);font-size:1.2rem;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.kcard .meta{color:var(--muted);font-size:.84rem;margin-top:4px;overflow-wrap:anywhere}
+.kcard .foot{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.filter{display:flex;gap:8px;margin:0 0 14px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin-bottom:8px}
 .mono{flex:none;width:52px;height:52px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-family:var(--display);font-size:1.5rem;font-weight:600}
 .rank{flex:none;width:34px;font-family:var(--display);font-size:2rem;line-height:1;font-weight:600;color:var(--muted)}
@@ -235,13 +250,33 @@ function h(tag, attrs, ...kids){
   return e;
 }
 
-const COLS = ['tasks','meetings','events','ideas','members','brands'];
+const COLS = ['tasks','meetings','events','ideas','members','brands','cards'];
 const S = {}; COLS.forEach(c => S[c] = []);
 const CAN = {write:true, editor:false};
 let DB = null, USER = null, uid = null, demo = false, current = 'inicio';
+let PEOPLE = [];
+const peopleBoxes = [];
+const nameOf = id => (PEOPLE.find(p => p.id === id) || {}).nome || '';
+function renderPeople(){
+  peopleBoxes.forEach(({box, key}) => {
+    const keep = new Set([...box.querySelectorAll('input:checked')].map(i => i.value));
+    box.replaceChildren(...(PEOPLE.length ? PEOPLE.map(p => h('label', {class:'pchoice'}, h('input', {type:'checkbox', value:p.id, checked:keep.has(p.id)}), h('span', {}, p.nome || 'Sem nome'))) : [h('span', {class:'hint'}, 'Nenhuma pessoa cadastrada ainda.')]));
+  });
+}
+async function loadPeople(){
+  if (!SB){ PEOPLE = [{id:'d1', nome:'Você'}]; renderPeople(); return; }
+  const {data} = await SB.from('profiles').select('id,nome,email,papel').neq('papel', 'pendente').order('nome');
+  PEOPLE = (data || []).map(p => ({id:p.id, nome:p.nome || (p.email || '').split('@')[0]}));
+  renderPeople();
+}
+function whoChips(ids, fallback){
+  const names = (ids || []).map(nameOf).filter(Boolean);
+  const list = names.length ? names : (fallback ? String(fallback).split(',').map(x => x.trim()).filter(Boolean) : []);
+  return h('div', {class:'who'}, list.length ? list.map(n => h('span', {class:'p'}, n)) : h('span', {class:'none'}, 'Sem responsável'));
+}
 
 /* ---------- armazenamento: Supabase (ou memória, no modo demonstração) ---------- */
-const KIND = {tasks:'task', meetings:'meeting', events:'event', ideas:'idea', members:'member', brands:'brand'};
+const KIND = {tasks:'task', meetings:'meeting', events:'event', ideas:'idea', members:'member', brands:'brand', cards:'card'};
 const COL_OF = Object.fromEntries(Object.entries(KIND).map(([c, k]) => [k, c]));
 let SB = null, live = null, reloadT;
 const mk = () => 'x' + Math.random().toString(36).slice(2, 10);
@@ -305,8 +340,10 @@ function buildForm(prefix, fields, onSubmit, submitLabel){
     let ctl;
     if (fd.type === 'textarea') ctl = h('textarea', {id, name:fd.k, placeholder:fd.ph || ''});
     else if (fd.type === 'select'){ ctl = h('select', {id, name:fd.k}); fd.opts.forEach(o => ctl.append(h('option', {value:o}, o))); }
+    else if (fd.type === 'people'){ ctl = h('div', {class:'people', id, 'data-people':fd.k}); peopleBoxes.push({box:ctl, key:fd.k}); }
     else ctl = h('input', {id, name:fd.k, type:fd.type || 'text', placeholder:fd.ph || '', required:!!fd.req, autocomplete:'off'});
-    f.append(h('div', {class:fd.full ? 'full' : ''}, h('label', {for:id}, fd.label), ctl));
+    f.append(h('div', {class:fd.full ? 'full' : ''}, h('label', fd.type === 'people' ? {} : {for:id}, fd.label), ctl));
+    if (fd.type === 'people') renderPeople();
   });
   f.append(h('div', {class:'act'},
     h('button', {class:'btn', type:'submit'}, submitLabel || 'Salvar'),
@@ -314,7 +351,12 @@ function buildForm(prefix, fields, onSubmit, submitLabel){
   f.addEventListener('submit', async ev => {
     ev.preventDefault();
     const d = {};
-    fields.forEach(fd => { d[fd.k] = f.elements[fd.k].value.trim(); });
+    fields.forEach(fd => {
+      if (fd.type === 'people'){
+        const ids = [...f.querySelectorAll(`[data-people="${fd.k}"] input:checked`)].map(i => i.value);
+        d[fd.k + 'Ids'] = ids; d[fd.k] = ids.map(nameOf).filter(Boolean).join(', ');
+      } else d[fd.k] = f.elements[fd.k].value.trim();
+    });
     await save(async () => { await onSubmit(d); f.reset(); f.hidden = true; });
   });
   return f;
@@ -404,11 +446,11 @@ const viewMeetings = () => listView({
 const viewIdeas = () => listView({
   col:'ideas', kicker:'Conteúdo', title:'Ideias de collabs',
   intro:'Trends, duplas e bastidores para gravar juntas.', add:'Nova ideia', submit:'Salvar ideia', cls:'grid',
-  fields:[{k:'title',label:'Ideia',req:true,full:true},{k:'format',label:'Formato',type:'select',opts:['Dupla','Trio ou mais','Trend','Bastidores','Foto']},{k:'who',label:'Quem participa'},{k:'ref',label:'Link de referência (https://)',full:true}],
+  fields:[{k:'title',label:'Ideia',req:true,full:true},{k:'format',label:'Formato',type:'select',opts:['Dupla','Trio ou mais','Trend','Bastidores','Foto']},{k:'who',label:'Quem participa',type:'people',full:true},{k:'ref',label:'Link de referência (https://)',full:true}],
   empty:'Nenhuma ideia ainda.',
   items:() => [...S.ideas].sort((a,b) => (b.at||0) - (a.at||0)).map(i =>
     h('article', {class:'row', style:'flex-direction:column;gap:0'},
-      h('span', {class:'chip'}, i.format || 'Ideia'), h('h4', {}, i.title), i.who && h('p', {class:'meta'}, i.who),
+      h('span', {class:'chip'}, i.format || 'Ideia'), h('h4', {}, i.title), (i.whoIds && i.whoIds.length || i.who) ? whoChips(i.whoIds, i.who) : null,
       i.ref && /^https:\/\//.test(i.ref) && h('p', {class:'meta'}, h('a', {href:i.ref, target:'_blank', rel:'noopener noreferrer'}, 'Ver referência')),
       h('div', {class:'foot'}, sel('ideas', i, 'status', STATUS_IDEA), delBtn('ideas', i.id))))
 });
@@ -510,6 +552,51 @@ function viewCalendar(){
   return {root, refresh};
 }
 
+/* ---------- fluxo (quadro de tarefas com responsáveis) ---------- */
+const FLOW = ['Para fazer','Em andamento','Em revisão','Concluído'];
+function viewFlow(){
+  const root = h('div');
+  let mine = false;
+  const addBtn = h('button', {class:'btn', type:'button'}, 'Nova tarefa');
+  const form = buildForm('cards', [
+    {k:'title',label:'Tarefa',req:true,full:true,ph:'Ex.: Fechar contato com a marca X'},
+    {k:'owners',label:'Responsáveis (quem vai atrás)',type:'people',full:true},
+    {k:'due',label:'Prazo',type:'date'},
+    {k:'notes',label:'Detalhes',type:'textarea',full:true}], d => api.add('cards', d), 'Salvar tarefa');
+  addBtn.addEventListener('click', () => { form.hidden = !form.hidden; if (!form.hidden) form.querySelector('input,textarea,select').focus(); });
+  const filt = h('div', {class:'filter'});
+  const allB = h('button', {class:'btn', type:'button'}, 'Todas');
+  const mineB = h('button', {class:'btn ghost', type:'button'}, 'Só as minhas');
+  const setMine = v => { mine = v; allB.className = 'btn' + (v ? ' ghost' : ''); mineB.className = 'btn' + (v ? '' : ' ghost'); refresh(); };
+  allB.addEventListener('click', () => setMine(false)); mineB.addEventListener('click', () => setMine(true));
+  filt.append(allB, mineB);
+  const board = h('div', {class:'board'});
+  root.append(h('div', {class:'vhead'}, h('div', {}, h('p', {class:'kicker'}, 'Organização'), h('h2', {}, 'Fluxo'),
+    h('p', {class:'lede'}, 'Tudo o que precisa andar, com quem é responsável por ir atrás de cada coisa.')), addBtn), form, filt, board);
+  addBtn.hidden = !CAN.write;
+  function card(c){
+    const st = FLOW.includes(c.status) ? c.status : FLOW[0];
+    const s = h('select', {class:'pillsel t' + [0,1,1,2][FLOW.indexOf(st)], 'aria-label':'Etapa'});
+    FLOW.forEach(o => s.append(h('option', {value:o, selected:o === st}, o)));
+    s.disabled = !CAN.write;
+    s.addEventListener('change', () => save(() => api.upd('cards', c.id, {status:s.value})));
+    const d = fmtDate(c.due);
+    return h('article', {class:'kcard'}, h('h4', {}, c.title), c.notes && h('p', {class:'meta'}, c.notes),
+      whoChips(c.ownersIds, c.owners), d && h('p', {class:'meta'}, 'Prazo: ' + d.day + ' ' + d.mon),
+      h('div', {class:'foot'}, s, delBtn('cards', c.id)));
+  }
+  function refresh(){
+    addBtn.hidden = !CAN.write; if (!CAN.write) form.hidden = true;
+    const all = [...S.cards].sort((a,b) => (a.due || '9').localeCompare(b.due || '9'));
+    const list = mine ? all.filter(c => (c.ownersIds || []).includes(uid)) : all;
+    board.replaceChildren(...FLOW.map(f => {
+      const items = list.filter(c => (FLOW.includes(c.status) ? c.status : FLOW[0]) === f);
+      return h('section', {class:'lane'}, h('h3', {}, f, h('small', {}, String(items.length))), ...(items.length ? items.map(card) : [h('p', {class:'meta'}, 'Nada aqui.')]));
+    }));
+  }
+  return {root, refresh};
+}
+
 /* ---------- acessos (só editoras) ---------- */
 const PAPEIS = [['pendente','Aguardando liberação'],['leitora','Leitora (só vê)'],['colaboradora','Colaboradora (vê e edita)'],['editora','Editora (tudo, inclusive Marcas e Acessos)']];
 function viewAccess(){
@@ -541,7 +628,7 @@ function viewAccess(){
 
 /* ---------- navegação ---------- */
 const ROUTES = [
-  ['inicio','Início',viewHome],['calendario','Calendário',viewCalendar],['encontros','Encontros',viewMeetings],['ideias','Ideias',viewIdeas],
+  ['inicio','Início',viewHome],['calendario','Calendário',viewCalendar],['encontros','Encontros',viewMeetings],['ideias','Ideias',viewIdeas],['fluxo','Fluxo',viewFlow],
   ['equipe','Equipe',viewMembers],['marcas','Marcas',viewBrands],['acessos','Acessos',viewAccess]
 ];
 const built = {};
@@ -577,12 +664,14 @@ function showLogin(){ $('#gate').hidden = false; $('#pwbtn').hidden = true; $('#
 async function start(session){
   $('#gate').hidden = true;
   const {data:prof} = await SB.from('profiles').select('papel').eq('id', session.user.id).maybeSingle();
+  uid = session.user.id;
   const papel = (prof && prof.papel) || 'pendente';
   if (papel === 'pendente'){ $('#waitGate').hidden = false; $('#outbtn').hidden = true; $('#pwbtn').hidden = true; setSync('Aguardando liberação'); return; }
   $('#waitGate').hidden = true;
   CAN.write = papel === 'editora' || papel === 'colaboradora';
   CAN.editor = papel === 'editora';
   $('#pwbtn').hidden = false; $('#outbtn').hidden = false;
+  await loadPeople();
   await load();
   if (!live){
     live = SB.channel('entries-live').on('postgres_changes', {event:'*', schema:'public', table:'entries'}, () => { clearTimeout(reloadT); reloadT = setTimeout(load, 400); }).subscribe();
@@ -642,7 +731,7 @@ async function boot(){
     const {data:{session}} = await SB.auth.getSession();
     if (session) await start(session); else showLogin();
   } else {
-    demo = true; CAN.editor = true;
+    demo = true; CAN.editor = true; loadPeople();
     setSync('Modo demonstração: nada é salvo nem compartilhado');
   }
   render();

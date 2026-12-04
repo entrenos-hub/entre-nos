@@ -33,7 +33,7 @@ create trigger ao_criar_usuario after insert on auth.users
 -- 2) Dados do app (tarefas, encontros, eventos, ideias, equipe e marcas)
 create table if not exists entries (
   id uuid primary key default gen_random_uuid(),
-  kind text not null check (kind in ('task','meeting','event','idea','member','brand')),
+  kind text not null check (kind in ('task','meeting','event','idea','member','brand','card')),
   data jsonb not null default '{}',
   created_by uuid default auth.uid(),
   created_at timestamptz not null default now()

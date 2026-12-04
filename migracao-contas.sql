@@ -19,3 +19,7 @@ create policy "ver perfis" on profiles for select to authenticated
 drop policy if exists "ler" on entries;
 create policy "ler" on entries for select to authenticated
   using (meu_papel() in ('editora','colaboradora','leitora') and (kind <> 'brand' or meu_papel() = 'editora'));
+
+-- Fluxo (quadro de tarefas): novo tipo de registro
+alter table entries drop constraint if exists entries_kind_check;
+alter table entries add constraint entries_kind_check check (kind in ('task','meeting','event','idea','member','brand','card'));
