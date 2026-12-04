@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3EEE8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entre Nós">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Entre Nós</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<style>
+/* Plano: editorial quente e sóbrio, referência VAIS. Serifada grande no título, sans discreta no uso.
+   Layout: coluna única de leitura, barra de abas no topo (desktop) e embaixo (celular). */
+:root{
+  --bg:#F3EEE8; --surface:#FBF8F4; --ink:#1E1713; --muted:#7A6A5E; --line:#DDD2C6;
+  --accent:#4B3426; --accent-ink:#F3EEE8; --soft:#E9DFD4; --ok:#4F6B4A; --warn:#9A6B2F; --bad:#8F4137;
+  --display:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+  --body:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17120F; --surface:#211A16; --ink:#EFE7DE; --muted:#A39283; --line:#3A2F28;
+  --accent:#D2B8A0; --accent-ink:#17120F; --soft:#2B221D; --ok:#9DBB93; --warn:#D9B26E; --bad:#D79085; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#17120F; --surface:#211A16; --ink:#EFE7DE; --muted:#A39283; --line:#3A2F28;
+  --accent:#D2B8A0; --accent-ink:#17120F; --soft:#2B221D; --ok:#9DBB93; --warn:#D9B26E; --bad:#D79085; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-in{max-width:1080px;margin:0 auto;padding:14px 20px 0;display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mark{font-family:var(--display);font-style:italic;font-weight:600;font-size:1.65rem;letter-spacing:.01em}
+.sync{font-size:.78rem;color:var(--muted)}
+.nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:none;padding:10px 14px;font-size:.9rem;font-weight:500;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent}
+.nav a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+.nav a:hover{color:var(--ink)}
+@media (max-width:720px){
+  .top{position:static;border-bottom:0}
+  .top-in{padding-bottom:8px}
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding:0 8px env(safe-area-inset-bottom);gap:0;justify-content:flex-start}
+  .nav a{padding:14px 12px;font-size:.82rem;border-bottom:0;border-top:2px solid transparent}
+  .nav a[aria-current="page"]{border-top-color:var(--accent)}
+  body{padding-bottom:64px}
+}
+</style>
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><div class="mark">Entre Nós</div><div class="sync"><span id="sync" role="status">Conectando...</span> <button class="link" id="pwbtn" type="button" hidden>Trocar senha</button> <button class="link" id="outbtn" type="button" hidden>Sair</button></div></div>
+    <nav class="nav" id="nav" aria-label="Seções"></nav>
+  </div>
+</header>
+
+<style>
+main{max-width:1080px;margin:0 auto;padding:36px 20px 80px}
+.kicker{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.hero{padding:8px 0 28px;border-bottom:1px solid var(--line)}
+.hero .lede{margin-top:10px;font-size:1.15rem}
+.hero h1{font-family:var(--display);font-weight:500;font-size:clamp(2.7rem,8vw,5.6rem);line-height:.98;margin:14px 0 18px;max-width:14ch}
+.hero h1 em{font-style:italic;font-weight:600;color:var(--accent)}
+.lede{max-width:56ch;color:var(--muted);font-size:1.02rem}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:28px 0}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+.tile .n{font-family:var(--display);font-size:2.1rem;line-height:1.1;font-weight:600;margin-top:6px;overflow-wrap:anywhere}
+.tile .s{font-size:.82rem;color:var(--muted)}
+.two{display:grid;grid-template-columns:1.1fr .9fr;gap:20px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:20px}
+.card h3{font-family:var(--display);font-size:1.5rem;font-weight:600;margin-bottom:12px}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}}
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line)}
+.task:last-of-type{border-bottom:0}
+.task input[type=checkbox]{margin-top:4px;width:18px;height:18px;accent-color:var(--accent)}
+.task label{flex:1;cursor:pointer}
+.task.done label{color:var(--muted);text-decoration:line-through}
+.inline{display:flex;gap:8px;margin-top:12px}
+.phase{padding:12px 0;border-bottom:1px solid var(--line)}
+.phase:last-child{border-bottom:0}
+.phase b{font-family:var(--display);font-size:1.15rem;font-weight:600}
+.phase span{display:block;color:var(--muted);font-size:.9rem}
+</style>
+<style>
+.vhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.vhead h2{font-family:var(--display);font-weight:500;font-size:clamp(2.2rem,5vw,3.4rem);line-height:1;margin:8px 0 10px}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:4px;padding:11px 18px;font-weight:600;font-size:.9rem;cursor:pointer}
+.btn:hover{opacity:.9}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.link{background:none;border:0;padding:0;color:var(--muted);font-size:.8rem;text-decoration:underline;cursor:pointer}
+.link.danger:hover{color:var(--bad)}
+.form{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:22px;display:grid;grid-template-columns:repeat(2,1fr);gap:12px 14px}
+.form .full{grid-column:1/-1}
+.form label{display:block;font-size:.78rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+.form input,.form select,.form textarea,.inline input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:42px}
+.form textarea{min-height:76px;resize:vertical}
+.form .act{grid-column:1/-1;display:flex;gap:10px}
+@media (max-width:620px){.form{grid-template-columns:1fr}}
+.list{display:grid;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:flex;gap:16px;align-items:flex-start}
+.row .body{flex:1;min-width:0}
+.row h4{margin:0;font-family:var(--display);font-size:1.4rem;font-weight:600;line-height:1.15;overflow-wrap:anywhere}
+.row .meta{color:var(--muted);font-size:.86rem;margin-top:4px;overflow-wrap:anywhere}
+.row .foot{display:flex;gap:14px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.date{flex:none;width:58px;text-align:center;border-right:1px solid var(--line);padding-right:14px}
+.date b{display:block;font-family:var(--display);font-size:2.2rem;line-height:1;font-weight:600}
+.date span{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.pillsel{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:5px 12px;font-size:.78rem;font-weight:600;cursor:pointer;min-height:30px}
+.pillsel.t1{color:var(--warn)}.pillsel.t2{color:var(--ok)}.pillsel.t3{color:var(--bad)}
+.pillsel:disabled{cursor:default;opacity:1}
+.chip{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin-bottom:8px}
+.mono{flex:none;width:52px;height:52px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-family:var(--display);font-size:1.5rem;font-weight:600}
+.rank{flex:none;width:34px;font-family:var(--display);font-size:2rem;line-height:1;font-weight:600;color:var(--muted)}
+.bar{height:6px;border-radius:99px;background:var(--soft);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.vote{flex:none;text-align:center}
+.vote .c{font-family:var(--display);font-size:1.6rem;font-weight:600;line-height:1;margin-bottom:6px}
+.vote button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.empty{border:1px dashed var(--line);border-radius:6px;padding:28px;color:var(--muted);text-align:center}
+.note{font-size:.84rem;color:var(--muted);margin-top:18px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:4px;font-size:.88rem;z-index:20;max-width:90vw}
+@media (min-width:721px){.toast{bottom:28px}}
+</style>
+
+<style>
+:root{--c-story:#A8643F;--c-live:#8F4137;--c-reels:#4B3426;--c-post:#5F7A52;--c-reuniao:#566878;--c-gravacao:#9A6B2F}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--c-story:#D69A74;--c-live:#D79085;--c-reels:#D2B8A0;--c-post:#A9C79B;--c-reuniao:#9DB5C9;--c-gravacao:#D9B26E}}
+:root[data-theme="dark"]{--c-story:#D69A74;--c-live:#D79085;--c-reels:#D2B8A0;--c-post:#A9C79B;--c-reuniao:#9DB5C9;--c-gravacao:#D9B26E}
+.t-story{--c:var(--c-story)}.t-live{--c:var(--c-live)}.t-reels{--c:var(--c-reels)}.t-post{--c:var(--c-post)}.t-reuniao{--c:var(--c-reuniao)}.t-gravacao{--c:var(--c-gravacao)}
+.calbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.monthlabel{font-family:var(--display);font-weight:600;font-size:1.9rem;text-transform:capitalize}
+.calnav{display:flex;gap:8px}
+.calnav .btn{min-width:44px;padding:9px 14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.8rem;color:var(--muted);margin:0 0 14px}
+.legend span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dow{font-size:.72rem;font-weight:600;color:var(--muted);text-align:center;padding:6px 0;letter-spacing:.08em}
+.cell{min-height:96px;text-align:left;padding:6px;border:1px solid var(--line);background:var(--surface);border-radius:4px;cursor:pointer;display:flex;flex-direction:column;gap:4px;overflow:hidden;min-width:0}
+.cell:hover{border-color:var(--muted)}
+.cell.blank{border:0;background:transparent;cursor:default;min-height:0}
+.cell.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.dn{font-family:var(--display);font-weight:600;font-size:1.1rem;width:26px;height:26px;display:grid;place-items:center;border-radius:50%}
+.cell.today .dn{background:var(--accent);color:var(--accent-ink)}
+.dots{display:none;gap:3px;flex-wrap:wrap}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.chips{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ch{font-size:.72rem;line-height:1.3;padding:1px 5px;border-left:3px solid var(--c);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{font-size:.7rem;color:var(--muted)}
+.cal2{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px;align-items:start}
+.cap{text-transform:capitalize}
+.ev{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ev:last-child{border-bottom:0}
+.evbar{flex:none;width:3px;border-radius:2px;background:var(--c)}
+.evtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.evtop .chip{margin:0}
+.chip.tc{color:var(--c);border-color:var(--c)}
+.ev h4{margin:0;font-family:var(--display);font-size:1.3rem;font-weight:600;line-height:1.15;overflow-wrap:anywhere}
+.ev .meta{color:var(--muted);font-size:.86rem;margin-top:3px;overflow-wrap:anywhere}
+.ev .foot{display:flex;gap:14px;align-items:center;margin-top:8px;flex-wrap:wrap}
+@media (max-width:860px){.cal2{grid-template-columns:1fr}}
+@media (max-width:720px){.cell{min-height:52px;padding:4px;align-items:center}.chips{display:none}.dots{display:flex;justify-content:center}.monthlabel{font-size:1.6rem}}
+</style>
+
+<style>
+.gate{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate form{width:100%;max-width:380px;display:grid;gap:14px}
+.gate .mark{font-size:2.6rem}
+.gate label{display:block;font-size:.78rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+.gate input{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:12px;min-height:46px}
+.gate .err{color:var(--bad);font-size:.88rem;min-height:1.2em}
+</style>
+<main id="view" tabindex="-1"></main>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="gate" id="gate" hidden>
+  <form id="loginForm">
+    <div class="mark">Entre Nós</div>
+    <p class="lede">Entre com o e-mail e a senha que a Nicole criou para você.</p>
+    <div><label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="username" required></div>
+    <div><label for="lg-pass">Senha</label><input id="lg-pass" type="password" autocomplete="current-password" required></div>
+    <p class="err" id="lg-err" role="alert"></p>
+    <button class="btn" type="submit">Entrar</button>
+  </form>
+</div>
+<div class="gate" id="pwGate" hidden>
+  <form id="pwForm">
+    <div class="mark">Nova senha</div>
+    <div><label for="pw-new">Nova senha (mínimo 8 caracteres)</label><input id="pw-new" type="password" minlength="8" autocomplete="new-password" required></div>
+    <p class="err" id="pw-err" role="alert"></p>
+    <button class="btn" type="submit">Salvar senha</button>
+    <button class="btn ghost" type="button" id="pw-cancel">Cancelar</button>
+  </form>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+function h(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})){
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()){ if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+
+const COLS = ['tasks','meetings','events','ideas','members','brands'];
+const S = {}; COLS.forEach(c => S[c] = []);
+const CAN = {write:true, editor:false};
+let DB = null, USER = null, uid = null, demo = false, current = 'inicio';
+
+/* ---------- armazenamento: Supabase (ou memória, no modo demonstração) ---------- */
+const KIND = {tasks:'task', meetings:'meeting', events:'event', ideas:'idea', members:'member', brands:'brand'};
+const COL_OF = Object.fromEntries(Object.entries(KIND).map(([c, k]) => [k, c]));
+let SB = null, live = null, reloadT;
+const mk = () => 'x' + Math.random().toString(36).slice(2, 10);
+const api = {
+  async add(c, d){
+    if (SB){ const {error} = await SB.from('entries').insert({kind:KIND[c], data:d}); if (error) throw error; await load(); }
+    else { S[c].push({id:mk(), ...d, at:Date.now()}); render(); }
+  },
+  async upd(c, id, p){
+    if (SB){
+      const cur = S[c].find(x => x.id === id); const {id:_i, at:_a, ...rest} = cur;
+      const {error} = await SB.from('entries').update({data:{...rest, ...p}}).eq('id', id); if (error) throw error; await load();
+    } else { Object.assign(S[c].find(x => x.id === id), p); render(); }
+  },
+  async del(c, id){
+    if (SB){ const {error} = await SB.from('entries').delete().eq('id', id); if (error) throw error; await load(); }
+    else { S[c] = S[c].filter(x => x.id !== id); render(); }
+  }
+};
+async function load(){
+  const {data, error} = await SB.from('entries').select('id,kind,data,created_at').order('created_at');
+  if (error){ setSync('Não foi possível carregar os dados agora.'); return; }
+  COLS.forEach(c => S[c] = []);
+  data.forEach(r => { const c = COL_OF[r.kind]; if (c) S[c].push({...r.data, id:r.id, at:Date.parse(r.created_at)}); });
+  setSync(CAN.write ? 'Sincronizado com o grupo' : 'Somente leitura');
+  render();
+}
+let toastT;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200); }
+async function save(fn){ try { await fn(); } catch (e) { toast('Não foi possível salvar. Confira sua conexão e seu acesso.'); } }
+
+/* ---------- peças de interface ---------- */
+function empty(msg){ return h('div', {class:'empty'}, msg); }
+function fmtDate(d){
+  if (!d) return null;
+  const dt = new Date(d + 'T12:00:00'); if (isNaN(dt)) return null;
+  return {day: String(dt.getDate()).padStart(2,'0'), mon: dt.toLocaleDateString('pt-BR',{month:'short'}).replace('.','')};
+}
+function sel(col, item, key, opts){
+  const val = item[key] || opts[0];
+  const s = h('select', {class:'pillsel t' + Math.min(opts.indexOf(val), 3), 'aria-label':'Status'});
+  opts.forEach(o => s.append(h('option', {value:o, selected:o === val}, o)));
+  s.disabled = !CAN.write;
+  s.addEventListener('change', () => save(() => api.upd(col, item.id, {[key]: s.value})));
+  return s;
+}
+function delBtn(col, id){
+  let armed = false;
+  const b = h('button', {class:'link danger', type:'button'}, 'Remover');
+  b.addEventListener('click', () => {
+    if (!armed){ armed = true; b.textContent = 'Confirmar remoção'; setTimeout(() => { armed = false; b.textContent = 'Remover'; }, 3500); return; }
+    save(() => api.del(col, id));
+  });
+  b.hidden = !CAN.write;
+  return b;
+}
+function buildForm(prefix, fields, onSubmit, submitLabel){
+  const f = h('form', {class:'form', hidden:true});
+  fields.forEach(fd => {
+    const id = `f-${prefix}-${fd.k}`;
+    let ctl;
+    if (fd.type === 'textarea') ctl = h('textarea', {id, name:fd.k, placeholder:fd.ph || ''});
+    else if (fd.type === 'select'){ ctl = h('select', {id, name:fd.k}); fd.opts.forEach(o => ctl.append(h('option', {value:o}, o))); }
+    else ctl = h('input', {id, name:fd.k, type:fd.type || 'text', placeholder:fd.ph || '', required:!!fd.req, autocomplete:'off'});
+    f.append(h('div', {class:fd.full ? 'full' : ''}, h('label', {for:id}, fd.label), ctl));
+  });
+  f.append(h('div', {class:'act'},
+    h('button', {class:'btn', type:'submit'}, submitLabel || 'Salvar'),
+    h('button', {class:'btn ghost', type:'button', onclick:() => f.hidden = true}, 'Cancelar')));
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const d = {};
+    fields.forEach(fd => { d[fd.k] = f.elements[fd.k].value.trim(); });
+    await save(async () => { await onSubmit(d); f.reset(); f.hidden = true; });
+  });
+  return f;
+}
+function listView(cfg){
+  const root = h('div');
+  const addBtn = h('button', {class:'btn', type:'button'}, cfg.add);
+  const form = buildForm(cfg.col, cfg.fields, d => api.add(cfg.col, d), cfg.submit);
+  addBtn.addEventListener('click', () => { form.hidden = !form.hidden; if (!form.hidden) form.querySelector('input,textarea,select').focus(); });
+  root.append(
+    h('div', {class:'vhead'},
+      h('div', {}, h('p', {class:'kicker'}, cfg.kicker), h('h2', {}, cfg.title), h('p', {class:'lede'}, cfg.intro)),
+      addBtn),
+    form);
+  const list = h('div', {class: cfg.cls || 'list'});
+  root.append(list);
+  if (cfg.note) root.append(h('p', {class:'note'}, cfg.note));
+  return {root, refresh(){
+    addBtn.hidden = !CAN.write; if (!CAN.write) form.hidden = true;
+    const items = cfg.items();
+    list.replaceChildren(...(items.length ? items : [empty(cfg.empty)]));
+  }};
+}
+
+/* ---------- seções ---------- */
+const STATUS_ENC = ['A marcar','Marcado','Feito'];
+const STATUS_IDEA = ['Ideia','Em produção','Publicado'];
+const STATUS_BRAND = ['A abordar','Enviado','Em conversa','Fechado','Sem retorno'];
+
+const EVENT_TYPES = ['Story','Live','Reels','Post','Reunião','Gravação'];
+const TYPE_KEY = {'Story':'story','Live':'live','Reels':'reels','Post':'post','Reunião':'reuniao','Gravação':'gravacao'};
+const STATUS_EV = ['Planejado','Em andamento','Concluído'];
+const tcls = t => 't-' + (TYPE_KEY[t] || 'post');
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function allEvents(){
+  const own = S.events.filter(e => e.date);
+  const meet = S.meetings.filter(m => m.date).map(m => ({id:'m-' + m.id, title:m.title, date:m.date, time:'', type:'Gravação', who:m.place || '', notes:'', status:m.status === 'Feito' ? 'Concluído' : 'Planejado', ro:true}));
+  return own.concat(meet).sort((a,b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+}
+
+function viewHome(){
+  const root = h('div');
+  root.append(h('section', {class:'hero'},
+    h('p', {class:'kicker'}, 'Entre Nós · hub do grupo'),
+    h('p', {class:'lede'}, 'Gravamos juntas, criamos juntas e mostramos para as marcas a conexão que existe entre nós.')));
+  const tiles = h('section', {class:'tiles'});
+  const tasksBox = h('div');
+  const input = h('input', {id:'f-task', type:'text', placeholder:'Nova tarefa da semana', autocomplete:'off', 'aria-label':'Nova tarefa'});
+  const addForm = h('form', {class:'inline'}, input, h('button', {class:'btn', type:'submit'}, 'Adicionar'));
+  addForm.addEventListener('submit', ev => { ev.preventDefault(); const t = input.value.trim(); if (!t) return; save(async () => { await api.add('tasks', {text:t, done:false}); input.value = ''; }); });
+  root.append(tiles, h('div', {class:'card'}, h('h3', {}, 'Esta semana'), tasksBox, addForm));
+  const tile = (k, n, s) => h('div', {class:'tile'}, h('p', {class:'kicker'}, k), h('div', {class:'n'}, n), h('div', {class:'s'}, s));
+  return {root, refresh(){
+    const todayS = ymd(new Date()); const in7 = new Date(); in7.setDate(in7.getDate() + 7); const lim = ymd(in7);
+    const evs = allEvents().filter(e => e.date >= todayS && e.status !== 'Concluído');
+    const next = evs[0]; const nd = next && fmtDate(next.date);
+    const week = evs.filter(e => e.date <= lim).length;
+    tiles.replaceChildren(
+      tile('Próximo evento', nd ? `${nd.day} ${nd.mon}` : 'A marcar', next ? next.title : 'Nada no calendário'),
+      tile('Nos próximos 7 dias', String(week), week === 1 ? 'evento' : 'eventos'),
+      tile('Ideias de collab', String(S.ideas.length), `${S.ideas.filter(i => i.status === 'Publicado').length} publicadas`),
+      tile('Integrantes', String(S.members.length), 'no grupo'));
+    const ts = [...S.tasks].sort((a,b) => (a.at||0) - (b.at||0));
+    tasksBox.replaceChildren(...(ts.length ? ts.map(t => {
+      const cb = h('input', {type:'checkbox', id:'t-' + t.id, checked:!!t.done, disabled:!CAN.write});
+      cb.addEventListener('change', () => save(() => api.upd('tasks', t.id, {done:cb.checked})));
+      return h('div', {class:'task' + (t.done ? ' done' : '')}, cb, h('label', {for:'t-' + t.id}, t.text), delBtn('tasks', t.id));
+    }) : [empty('Nenhuma tarefa ainda.')]));
+    addForm.hidden = !CAN.write;
+  }};
+}
+
+const viewMeetings = () => listView({
+  col:'meetings', kicker:'Rotina', title:'Encontros de gravação',
+  intro:'Dias marcados para gravar e fotografar umas às outras.', add:'Novo encontro', submit:'Salvar encontro',
+  fields:[{k:'title',label:'Encontro',req:true,full:true,ph:'Ex.: Fotos de portfólio'},{k:'date',label:'Data',type:'date'},{k:'place',label:'Local'},{k:'ideas',label:'Ideias de foto e vídeo',type:'textarea',full:true}],
+  empty:'Nenhum encontro ainda. Marque o primeiro.',
+  items:() => [...S.meetings].sort((a,b) => (a.date || '9').localeCompare(b.date || '9')).map(m => {
+    const d = fmtDate(m.date);
+    return h('article', {class:'row'},
+      h('div', {class:'date'}, d ? [h('b', {}, d.day), h('span', {}, d.mon)] : h('span', {}, 'Sem data')),
+      h('div', {class:'body'}, h('h4', {}, m.title), m.place && h('p', {class:'meta'}, m.place), m.ideas && h('p', {class:'meta'}, m.ideas),
+        h('div', {class:'foot'}, sel('meetings', m, 'status', STATUS_ENC), delBtn('meetings', m.id))));
+  })
+});
+
+const viewIdeas = () => listView({
+  col:'ideas', kicker:'Conteúdo', title:'Ideias de collabs',
+  intro:'Trends, duplas e bastidores para gravar juntas.', add:'Nova ideia', submit:'Salvar ideia', cls:'grid',
+  fields:[{k:'title',label:'Ideia',req:true,full:true},{k:'format',label:'Formato',type:'select',opts:['Dupla','Trio ou mais','Trend','Bastidores','Foto']},{k:'who',label:'Quem participa'},{k:'ref',label:'Link de referência (https://)',full:true}],
+  empty:'Nenhuma ideia ainda.',
+  items:() => [...S.ideas].sort((a,b) => (b.at||0) - (a.at||0)).map(i =>
+    h('article', {class:'row', style:'flex-direction:column;gap:0'},
+      h('span', {class:'chip'}, i.format || 'Ideia'), h('h4', {}, i.title), i.who && h('p', {class:'meta'}, i.who),
+      i.ref && /^https:\/\//.test(i.ref) && h('p', {class:'meta'}, h('a', {href:i.ref, target:'_blank', rel:'noopener noreferrer'}, 'Ver referência')),
+      h('div', {class:'foot'}, sel('ideas', i, 'status', STATUS_IDEA), delBtn('ideas', i.id))))
+});
+
+const viewMembers = () => listView({
+  col:'members', kicker:'Grupo', title:'Quem somos',
+  intro:'As integrantes, os perfis e o que cada uma faz melhor.', add:'Adicionar integrante', submit:'Salvar integrante', cls:'grid',
+  fields:[{k:'name',label:'Nome',req:true},{k:'ig',label:'@ no Instagram'},{k:'niche',label:'Nicho',ph:'Beleza, cabelo, moda...'},{k:'strong',label:'Forte em',ph:'Foto, vídeo, edição...'},{k:'role',label:'Papel',type:'select',opts:['Integrante','Responsável pelo hub']}],
+  empty:'Nenhuma integrante cadastrada ainda.',
+  items:() => [...S.members].sort((a,b) => (a.at||0) - (b.at||0)).map(m =>
+    h('article', {class:'row'}, h('div', {class:'mono', 'aria-hidden':'true'}, (m.name || '?').trim().charAt(0).toUpperCase()),
+      h('div', {class:'body'}, h('h4', {}, m.name), m.ig && h('p', {class:'meta'}, m.ig.startsWith('@') ? m.ig : '@' + m.ig),
+        m.niche && h('p', {class:'meta'}, m.niche), m.strong && h('p', {class:'meta'}, 'Forte em ' + m.strong),
+        h('div', {class:'foot'}, m.role === 'Responsável pelo hub' && h('span', {class:'chip', style:'margin:0'}, 'Responsável pelo hub'), delBtn('members', m.id)))))
+});
+
+const viewBrands = () => listView({
+  col:'brands', kicker:'Só para editoras', title:'Marcas-alvo',
+  intro:'Quem vamos abordar, com quem falar e em que pé está cada conversa.', add:'Nova marca', submit:'Salvar marca',
+  fields:[{k:'brand',label:'Marca',req:true},{k:'segment',label:'Segmento',type:'select',opts:['Beleza','Cabelo','Moda','Lifestyle','Outro']},{k:'contact',label:'Contato (e-mail ou @)'},{k:'owner',label:'Responsável'},{k:'notes',label:'Observações',type:'textarea',full:true}],
+  empty:'Nenhuma marca na lista ainda.',
+  note:'Esta seção só aparece para quem tem acesso de editor ao app.',
+  items:() => [...S.brands].sort((a,b) => STATUS_BRAND.indexOf(a.status || STATUS_BRAND[0]) - STATUS_BRAND.indexOf(b.status || STATUS_BRAND[0])).map(b =>
+    h('article', {class:'row'}, h('div', {class:'body'},
+      h('span', {class:'chip'}, b.segment || 'Marca'), h('h4', {}, b.brand),
+      b.contact && h('p', {class:'meta'}, b.contact), b.owner && h('p', {class:'meta'}, 'Responsável: ' + b.owner), b.notes && h('p', {class:'meta'}, b.notes),
+      h('div', {class:'foot'}, sel('brands', b, 'status', STATUS_BRAND), delBtn('brands', b.id)))))
+});
+
+function eventRow(e, showDate){
+  const d = fmtDate(e.date);
+  return h('article', {class:'ev ' + tcls(e.type)},
+    h('div', {class:'evbar'}),
+    h('div', {class:'body'},
+      h('div', {class:'evtop'}, h('span', {class:'chip tc'}, e.type || 'Evento'), h('span', {class:'meta'}, [showDate && d ? `${d.day} ${d.mon}` : '', e.time].filter(Boolean).join(' · '))),
+      h('h4', {}, e.title), e.who && h('p', {class:'meta'}, e.who), e.notes && h('p', {class:'meta'}, e.notes),
+      h('div', {class:'foot'}, e.ro ? h('span', {class:'meta'}, 'Vem de Encontros de gravação') : [sel('events', e, 'status', STATUS_EV), delBtn('events', e.id)])));
+}
+
+function viewCalendar(){
+  const now = new Date();
+  let vy = now.getFullYear(), vm = now.getMonth(), selDay = ymd(now);
+  const root = h('div');
+  const addBtn = h('button', {class:'btn', type:'button'}, 'Novo evento');
+  const form = buildForm('events', [
+    {k:'title', label:'O que vai acontecer', req:true, full:true, ph:'Ex.: Reels da collab'},
+    {k:'date', label:'Data', type:'date', req:true},
+    {k:'time', label:'Horário', type:'time'},
+    {k:'type', label:'Tipo', type:'select', opts:EVENT_TYPES},
+    {k:'who', label:'Quem participa'},
+    {k:'notes', label:'Observações', type:'textarea', full:true}
+  ], d => api.add('events', {...d, status:'Planejado'}), 'Salvar evento');
+  addBtn.addEventListener('click', () => { form.hidden = !form.hidden; if (!form.hidden){ form.elements.date.value = selDay; form.elements.title.focus(); } });
+  const label = h('h3', {class:'monthlabel'});
+  const go = (dm) => { vm += dm; if (vm < 0){ vm = 11; vy--; } if (vm > 11){ vm = 0; vy++; } refresh(); };
+  const prev = h('button', {class:'btn ghost', type:'button', 'aria-label':'Mês anterior', onclick:() => go(-1)}, '‹');
+  const next = h('button', {class:'btn ghost', type:'button', 'aria-label':'Próximo mês', onclick:() => go(1)}, '›');
+  const todayBtn = h('button', {class:'btn ghost', type:'button', onclick:() => { const n = new Date(); vy = n.getFullYear(); vm = n.getMonth(); selDay = ymd(n); refresh(); }}, 'Hoje');
+  const grid = h('div', {class:'cal'});
+  const dayCard = h('div', {class:'card'});
+  const upCard = h('div', {class:'card'});
+  root.append(
+    h('div', {class:'vhead'},
+      h('div', {}, h('p', {class:'kicker'}, 'Agenda'), h('h2', {}, 'Calendário'), h('p', {class:'lede'}, 'Stories, lives, reels, posts, reuniões e gravações do grupo em um só lugar.')),
+      addBtn),
+    form,
+    h('div', {class:'calbar'}, label, h('div', {class:'calnav'}, prev, todayBtn, next)),
+    h('div', {class:'legend'}, EVENT_TYPES.map(t => h('span', {class:tcls(t)}, t))),
+    grid,
+    h('div', {class:'cal2'}, dayCard, upCard));
+  function refresh(){
+    addBtn.hidden = !CAN.write; if (!CAN.write) form.hidden = true;
+    const evs = allEvents(); const byDay = {};
+    evs.forEach(e => { (byDay[e.date] = byDay[e.date] || []).push(e); });
+    label.textContent = new Date(vy, vm, 1).toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
+    const first = new Date(vy, vm, 1).getDay(); const days = new Date(vy, vm + 1, 0).getDate();
+    const todayS = ymd(new Date());
+    const cells = ['D','S','T','Q','Q','S','S'].map(x => h('div', {class:'dow', 'aria-hidden':'true'}, x));
+    for (let i = 0; i < first; i++) cells.push(h('div', {class:'cell blank'}));
+    for (let d = 1; d <= days; d++){
+      const ds = `${vy}-${String(vm + 1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const list = byDay[ds] || [];
+      const b = h('button', {type:'button', class:'cell' + (ds === selDay ? ' sel' : '') + (ds === todayS ? ' today' : ''), 'aria-pressed':String(ds === selDay),
+          'aria-label':`${d} de ${label.textContent}, ${list.length} evento${list.length === 1 ? '' : 's'}`},
+        h('span', {class:'dn'}, String(d)),
+        h('span', {class:'dots'}, list.slice(0, 4).map(e => h('i', {class:tcls(e.type)}))),
+        h('span', {class:'chips'}, list.slice(0, 2).map(e => h('span', {class:'ch ' + tcls(e.type)}, (e.time ? e.time + ' ' : '') + e.title)), list.length > 2 && h('span', {class:'more'}, `+${list.length - 2}`)));
+      b.addEventListener('click', () => { selDay = ds; refresh(); });
+      cells.push(b);
+    }
+    grid.replaceChildren(...cells);
+    const sd = new Date(selDay + 'T12:00:00');
+    const dl = byDay[selDay] || [];
+    dayCard.replaceChildren(h('h3', {class:'cap'}, sd.toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'})),
+      ...(dl.length ? dl.map(e => eventRow(e, false)) : [empty('Nada marcado para este dia.')]));
+    const up = evs.filter(e => e.date >= todayS && e.status !== 'Concluído').slice(0, 8);
+    upCard.replaceChildren(h('h3', {}, 'Próximos eventos'), ...(up.length ? up.map(e => eventRow(e, true)) : [empty('Nenhum evento futuro.')]));
+  }
+  return {root, refresh};
+}
+
+/* ---------- navegação ---------- */
+const ROUTES = [
+  ['inicio','Início',viewHome],['calendario','Calendário',viewCalendar],['encontros','Encontros',viewMeetings],['ideias','Ideias',viewIdeas],
+  ['equipe','Equipe',viewMembers],['marcas','Marcas',viewBrands]
+];
+const built = {};
+function visibleRoutes(){ return ROUTES.filter(r => r[0] !== 'marcas' || CAN.editor); }
+function route(){
+  const hash = location.hash.replace('#','');
+  current = visibleRoutes().some(r => r[0] === hash) ? hash : 'inicio';
+}
+function drawNav(){
+  $('#nav').replaceChildren(...visibleRoutes().map(([id, label]) =>
+    h('a', {href:'#' + id, 'aria-current': id === current ? 'page' : null}, label)));
+}
+function render(){
+  route(); drawNav();
+  const r = ROUTES.find(x => x[0] === current);
+  if (!built[current]) built[current] = r[2]();
+  const v = built[current];
+  const main = $('#view');
+  if (main.firstChild !== v.root) main.replaceChildren(v.root);
+  v.refresh();
+}
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+/* ---------- dados de demonstração (só quando não há banco) ---------- */
+function demoSeed(){
+  
+}
+
+/* ---------- entrada, sessão e permissões ---------- */
+function setSync(msg){ $('#sync').textContent = msg; }
+const cfg = window.APP_CONFIG || {};
+function showLogin(){ $('#gate').hidden = false; $('#pwbtn').hidden = true; $('#outbtn').hidden = true; setSync('Desconectada'); }
+async function start(session){
+  $('#gate').hidden = true;
+  const {data:prof} = await SB.from('profiles').select('papel').eq('id', session.user.id).maybeSingle();
+  const papel = (prof && prof.papel) || 'leitora';
+  CAN.write = papel === 'editora' || papel === 'colaboradora';
+  CAN.editor = papel === 'editora';
+  $('#pwbtn').hidden = false; $('#outbtn').hidden = false;
+  await load();
+  if (!live){
+    live = SB.channel('entries-live').on('postgres_changes', {event:'*', schema:'public', table:'entries'}, () => { clearTimeout(reloadT); reloadT = setTimeout(load, 400); }).subscribe();
+  }
+}
+$('#loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('#lg-err').textContent = '';
+  const {data, error} = await SB.auth.signInWithPassword({email:$('#lg-email').value.trim(), password:$('#lg-pass').value});
+  if (error || !data.session){ $('#lg-err').textContent = 'E-mail ou senha incorretos.'; return; }
+  $('#lg-pass').value = '';
+  await start(data.session);
+});
+$('#outbtn').addEventListener('click', async () => {
+  await SB.auth.signOut(); if (live){ SB.removeChannel(live); live = null; }
+  COLS.forEach(c => S[c] = []); CAN.write = true; CAN.editor = false; location.hash = ''; render(); showLogin();
+});
+$('#pwbtn').addEventListener('click', () => { $('#pwGate').hidden = false; $('#pw-new').focus(); });
+$('#pw-cancel').addEventListener('click', () => { $('#pwGate').hidden = true; });
+$('#pwForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const {error} = await SB.auth.updateUser({password:$('#pw-new').value});
+  if (error){ $('#pw-err').textContent = 'Não foi possível trocar a senha. Tente uma senha mais forte.'; return; }
+  $('#pw-new').value = ''; $('#pw-err').textContent = ''; $('#pwGate').hidden = true; toast('Senha atualizada.');
+});
+
+async function boot(){
+  if (cfg.supabaseUrl && cfg.supabaseKey && window.supabase){
+    SB = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {auth:{persistSession:true, autoRefreshToken:true}});
+    const {data:{session}} = await SB.auth.getSession();
+    if (session) await start(session); else showLogin();
+  } else {
+    demo = true; CAN.editor = true;
+    setSync('Modo demonstração: nada é salvo nem compartilhado');
+  }
+  render();
+}
+render();
+boot();
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
